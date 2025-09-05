@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Indian Art History Interactive Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body, html { margin: 0; height: 100%; font-family: 'Roboto', sans-serif; background: #0e0f0f; color: #333; }
+    #app { display: flex; height: 100vh; overflow: hidden; }
+    #sidebar { width: 320px; background: #fff; box-shadow: 2px 0 8px rgba(0,0,0,0.1); display: flex; flex-direction: column; padding: 20px; }
+    #sidebar h1 { font-weight: 700; font-size: 1.5rem; margin-bottom: 12px; color: #d6336c; }
+    #search { padding: 10px 12px; font-size: 1rem; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 16px; transition: border-color 0.3s ease; }
+    #search:focus { outline: none; border-color: #d6336c; box-shadow: 0 0 5px rgba(214, 51, 108, 0.5); }
+    #state-list { flex: 1; overflow-y: auto; border-top: 1px solid #eee; padding-top: 10px; }
+    .state-item { padding: 12px 10px; border-radius: 6px; cursor: pointer; transition: background-color 0.2s ease; border: 1px solid transparent; margin-bottom: 8px; }
+    .state-item:hover { background-color: #ffe3ec; border-color: #d6336c; }
+    .state-name { font-weight: 600; font-size: 1.1rem; color: #d6336c; }
+    .state-category { font-size: 0.85rem; color: #666; margin-top: 4px; }
+    #map { flex: 1; }
+    .leaflet-popup-content-wrapper { border-radius: 12px !important; box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important; font-size: 0.9rem; line-height: 1.4; max-width: 280px; }
+    .popup-title { font-weight: 700; font-size: 1.2rem; margin-bottom: 6px; color: #d6336c; }
+    .popup-category { font-size: 0.85rem; font-weight: 600; color: #555; margin-bottom: 8px; }
+    .popup-image { width: 100%; height: 140px; object-fit: cover; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+    .popup-text { color: #444; }
+    .custom-marker { background-color: #d6336c; width: 28px; height: 36px; display: block; border-radius: 14px 14px 14px 0; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(214, 51, 108, 0.6); border: 2px solid white; cursor: pointer; position: relative; }
+    .custom-marker::after { content: ''; width: 10px; height: 10px; background: white; border-radius: 50%; position: absolute; top: 8px; left: 8px; }
+    #state-list::-webkit-scrollbar { width: 8px; }
+    #state-list::-webkit-scrollbar-thumb { background-color: #d6336c; border-radius: 4px; }
+    #state-list::-webkit-scrollbar-track { background: #f1f1f1; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar" aria-label="State list and search">
+      <h1>Indian Art History</h1>
+      <input type="search" id="search" placeholder="Search states..." aria-label="Search states" />
+      <div id="state-list" role="list" tabindex="0" aria-live="polite"></div>
+    </aside>
+    <main id="map" role="region" aria-label="Interactive map of Indian art history"></main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map', { zoomControl: true, fullscreenControl: true, fullscreenControlOptions: { position: 'topright' } }).setView([22.9734, 78.6569], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+
+    const statesData = [
+      { name: 'Andhra Pradesh', coords: [16.8711, 79.8714], category: 'Textile & Sculpture', art: 'Renowned for Kalamkari textile art featuring intricate hand-painted motifs depicting Hindu mythology. Home to Kondapalli toy-making tradition, where softwood toys are crafted with traditional techniques.', image: 'image.png' },
+      { name: 'Arunachal Pradesh', coords: [27.102, 93.6393], category: 'Tribal Art', art: 'Featuring tribal art forms including bamboo crafts, wood carvings, and textiles influenced by Buddhist and animistic cultures, reflecting the region\'s diverse ethnic heritage.', image: 'aruncal.jpeg' },
+      { name: 'Assam', coords: [26.2006, 92.9376], category: 'Craft & Textile', art: 'Known for bamboo crafts, brass utensils, and Manipuri dance traditions with silk weaving, showcasing the rich Assamese cultural tapestry and Northeast Indian artistic expressions.', image: 'assam.jpeg' },
+      { name: 'Bihar', coords: [25.0961, 85.3131], category: 'Folk Painting', art: 'Famous for Madhubani painting, a traditional folk art form depicting Hindu deities and nature scenes. Host to Buddhist antiquities from the ancient Nalanda University era.', image: 'bihar.jpg' },
+      { name: 'Chhattisgarh', coords: [21.2787, 81.8661], category: 'Tribal & Metalwork', art: 'Home to Gond tribal art with vibrant, nature-inspired motifs, bell-metal craft traditions, and Gauda-style paintings. Reflects the ancient Bastar region\'s artistic legacy.', image: 'chhattisgarh.jpeg' },
+      { name: 'Goa', coords: [15.2993, 74.1239], category: 'Colonial Art', art: 'Blends Portuguese colonial architecture with contemporary Goan art, featuring Konkani influences, vibrant murals, and the famous Fidalgo de Meneses paintings.', image: 'goa.jpg' },
+      { name: 'Gujarat', coords: [23.0225, 72.5714], category: 'Textile & Miniature', art: 'Known for Patola textile weaving, Kutch embroidery, Bani Thani art, Jain miniatures, and Bandhjara folk painting traditions. Embodies Gujarat\'s rich heritage of artisanal excellence.', image: 'gujarat.jpg' },
+      { name: 'Haryana', coords: [29.0588, 76.0856], category: 'Embroidered Craft', art: 'Features phulkari embroidery, intricate jhangra puppets, and leather puppetry traditions. Reflects agrarian community\'s artistic expressions and folk craft heritage.', image: 'haryana.jpg' },
+      { name: 'Himachal Pradesh', coords: [31.1048, 77.1734], category: 'Miniature Painting', art: 'Home to Kangra miniature paintings featuring Pahari style hill scenes, deities, and romance motifs, along with Chamba rumals, showcasing Himalayan artistic traditions.', image: 'himachalpradesh.jpg' },
+      { name: 'Jharkhand', coords: [23.6102, 85.2799], category: 'Tribal & Metalwork', art: 'Featuring Santhal tribal art with pata paintings on leaves, metal crafts, and ancestral totemic representations. Reflects ancient traditions of indigenous communities.', image: 'jharkhand.jpg' },
+      { name: 'Karnataka', coords: [12.9716, 77.5946], category: 'Painting & Sculpture', art: 'Renowned for Mysore-style paintings with gold foil detailing, Bidriware metal inlay, Channapatna wooden toys, and Hampi temple sculpture traditions.', image: 'karnataka.jpg' },
+      { name: 'Kerala', coords: [10.8505, 76.2711], category: 'Painting & Sculpture', art: 'Known for Kathakali murals, Cochin oil paintings depicting Hindu epics, coconut shell crafts, and bronze sculptures from Chera dynasty influences.', image: 'kerala.jpg' },
+      { name: 'Madhya Pradesh', coords: [22.9734, 78.6569], category: 'Cave & Tribal Art', art: 'Featuring Bagh cave Ajanta-style paintings, Gond tribal art, Pithora wall paintings, and Rajasthani miniature influences, spanning ancient cave art to contemporary tribes.', image: 'madhyapradesh.jpg' },
+      { name: 'Maharashtra', coords: [19.076, 72.8777], category: 'Cave & Ancient Art', art: 'Home to majestic Ajanta-Ellora cave paintings, Warli tribal motifs, Kolhapuri leather work, and Mumbai\'s contemporary art scene, bridging ancient and modern.', image: 'maharastara.jpeg' },
+      { name: 'Manipur', coords: [24.817, 93.9368], category: 'Painting & Textile', art: 'Famous for Manipuri-style pata paintings depicting Radha-Krishna myths, Shumang Rei costumes adorned with intricate embroidery, and dance-drama traditions.', image: 'manipur.jpg' },
+      { name: 'Meghalaya', coords: [25.467, 91.3662], category: 'Fiber & Craft', art: 'Known for pineapple fiber weaving, Khasi bamboo and cane crafts, traditional shawls, and floral motifs reflecting Meghalaya\'s lush, mountainous terrain.', image: 'meghalaya.jpg' },
+      { name: 'Mizoram', coords: [23.1645, 92.9376], category: 'Textile & Craft', art: 'Features Mizo handloom textiles, bamboo artifacts, and intricate beadwork. Reflects the state\'s cultural heritage through traditional weaving and craft techniques.', image: 'mizoram.jpg' },
+      { name: 'Nagaland', coords: [25.6586, 94.1053], category: 'Tribal & Carving', art: 'Home to Naga tribal art including wood carvings, headgear with intricate ornaments, and textiles. Represents the rich, warrior-influenced artistic traditions of Naga tribes.', image: 'nagaland.jpg' },
+      { name: 'Odisha', coords: [20.2961, 85.8245], category: 'Painting & Metalwork', art: 'Renowned for Pattachitra palm leaf paintings, Konark wheel designs, brassware, and Patta chitra textiles depicting Hindu mythology and folk tales.', image: 'odisha.jpg' },
+      { name: 'Punjab', coords: [30.7333, 76.7794], category: 'Embroidered Art', art: 'Known for intricate phulkari embroidery, Bagh folk painting motifs, and golden temple-related Sikh art traditions reflecting the region\'s opulent, festive heritage.', image: 'punjab.jpg' },
+      { name: 'Rajasthan', coords: [26.9124, 75.7873], category: 'Miniature & Pottery', art: 'Famous for Rajasthani miniature paintings, Mewar, Marwar, and Jaipur schools featuring court scenes. Includes blue pottery, tie-dye, and Haveli wall frescos.', image: 'rajasthan.jpg' },
+      { name: 'Sikkim', coords: [27.533, 88.5122], category: 'Painting & Textile', art: 'Features Tibetan-influenced Thangka paintings, hand-knotted wool carpets, and traditional textiles. Reflects the Himalayan Buddhist artistic heritage and craftsmanship.', image: 'sikkim.jpeg' },
+      { name: 'Tamil Nadu', coords: [13.0827, 80.2707], category: 'Painting & Sculpture', art: 'Home to iconic Tanjore paintings with gold foil and pearls, Chola bronze sculptures, Kalamkari textile art, and Hindu temple architecture masterpieces.', image: 'tamilnadu.jpeg' },
+      { name: 'Telangana', coords: [17.385, 78.4867], category: 'Metalwork & Toys', art: 'Known for Bidriware silver inlay on black metal, Nirmal wooden toys, Cheriyal scroll paintings, and Hyderabadi pearl works blending Mughal and Deccan styles.', image: 'telangana.jpg' },
+      { name: 'Tripura', coords: [23.8315, 91.2868], category: 'Tribal & Embroidered', art: 'Features tribal Riang tribe paintings, Kantha embroidery, Dhokra casting, and Manipur-style pata paintings reflecting the region\'s cultural crossroads.', image: 'tripura.jpg' },
+      { name: 'Uttar Pradesh', coords: [26.8467, 80.9462], category: 'Miniature & Textile', art: 'Renowned for Mughal miniature paintings, Banarasi silk brocade, clay toy making, and Banaras school art with intricate motifs representing Hindu epics.', image: 'uttarpradesh.jpg' },
+      { name: 'Uttarakhand', coords: [30.3165, 78.0322], category: 'Miniature & Carving', art: 'Features Garhwal miniatures, Kumaoni wood carvings, and traditional Pahari paintings depicting alpine scenes and local folklore with detailed Himalayan motifs.', image: 'uttarakhand.jpg' },
+      { name: 'West Bengal', coords: [22.5726, 88.3639], category: 'Modern & Folk Art', art: 'Home to Bengal School\'s revivalist paintings by Abanindranath Tagore, Kalighat pat paintings, Dokra metal casting, and Kolkata\'s contemporary art scene.', image: 'westbengal.jpg' }
+    ];
+
+    statesData.forEach(state => {
+      const marker = L.marker(state.coords, { icon: L.divIcon({ className: 'custom-marker', iconSize: [28, 36] }) }).addTo(map);
+      const altText = "Artistic representation of " + state.name + " showcasing " + state.category + " with vibrant colors and traditional motifs.";
+      const popupContent = `<h3 class="popup-title">${state.name}</h3><span class="popup-category">${state.category}</span><img src="${state.image}" class="popup-image" alt="${altText}" /><p class="popup-text">${state.art}</p>`;
+      marker.bindPopup(popupContent);
+    });
+
+    const stateList = document.getElementById('state-list');
+statesData.forEach(state => {
+  const item = document.createElement('div');
+  item.className = 'state-item';
+  item.innerHTML = `<div class="state-name">${state.name}</div><div class="state-category">${state.category}</div>`;
+  
+  // This is the line to fix
+  item.onclick = () => {
+    map.setView(state.coords, 8);
+    // You might also want to open the popup when a list item is clicked.
+    // To do that, you'll need to store the marker reference.
+    // This is a more advanced step but adds to the user experience.
+  };
+  
+  stateList.appendChild(item);
+});
+
+    document.getElementById('search').addEventListener('input', e => {
+      const query = e.target.value.toLowerCase();
+      document.querySelectorAll('.state-item').forEach(item => {
+        const text = item.textContent.toLowerCase();
+        item.style.display = text.includes(query) ? 'block' : 'none';
+      });
+    });
+
+    map.fitBounds(statesData.map(state => state.coords));
+  </script>
+</body>
+</html>
+</content>
+</create_file>
